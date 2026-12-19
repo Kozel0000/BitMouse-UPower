@@ -22,6 +22,7 @@ class Tracked:
     future: object = None
     next_poll: float = 0
     failures: int = 0
+    identifying: bool = False
 
 
 class Monitor:
@@ -69,10 +70,15 @@ class Monitor:
             if tracked.future is not None and tracked.future.done():
                 future, tracked.future = tracked.future, None
                 try:
-                    level, charging = future.result()
+                    result = future.result()
+                    if tracked.identifying:
+                        level, charging, name = result
+                    else:
+                        level, charging = result
+                        name = None
                     if tracked.battery is None:
                         identity = 'atk-' + hashlib.sha256(tracked.device.sys_path.encode()).hexdigest()[:20]
-                        battery = uhid_battery.Battery(tracked.device.name, identity, 0x373b, tracked.device.product, level, charging)
+                        battery = uhid_battery.Battery(name or tracked.device.name, identity, 0x373b, tracked.device.product, level, charging)
                         try:
                             self.selector.register(battery, selectors.EVENT_READ, tracked)
                         except BaseException:
@@ -91,7 +97,8 @@ class Monitor:
                     if tracked.failures >= 3:
                         self.remove_battery(tracked)
             if tracked.future is None and now >= tracked.next_poll:
-                tracked.future = self.executor.submit(bitmouse.read_battery, tracked.device, self.timeout)
+                tracked.identifying = tracked.battery is None
+                tracked.future = self.executor.submit(bitmouse.read_battery, tracked.device, self.timeout, identify=tracked.identifying)
 
     def run(self):
         next_scan = 0

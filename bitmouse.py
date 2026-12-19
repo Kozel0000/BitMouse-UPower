@@ -5,7 +5,7 @@ from pathlib import Path
 import select
 import time
 
-from bitmouse_devices import DEVICES
+from bitmouse_devices import DEVICES, MODELS
 
 SYS_DEV_CHAR = Path('/sys/dev/char')
 
@@ -80,9 +80,9 @@ def discover(root=Path('/sys/class/hidraw'), dev_root=Path('/dev')):
     return devices
 
 
-def query(fd, command, receiver, timeout):
+def query(fd, command, receiver, timeout, *, model=False):
     payload = bytearray(63)
-    payload[1:7] = bytes((0x72, 2, 0, int(receiver), command, 1))
+    payload[1:7] = bytes((0x72, 8 if model else 2, 0, int(receiver), command, 6 if model else 1))
     payload[0] = sum(payload[1:]) & 0xff
     report = bytes((8,)) + payload
     if os.write(fd, report) != len(report):
@@ -93,11 +93,15 @@ def query(fd, command, receiver, timeout):
         if remaining <= 0 or not select.select([fd], [], [], remaining)[0]:
             raise TimeoutError(f'command 0x{command:02x} timed out')
         data = os.read(fd, 256)
-        if len(data) >= 8 and data[5] == command:
+        if len(data) >= (13 if model else 8) and data[5] == command:
+            if model:
+                if data[2] == 255:
+                    raise OSError('model query rejected')
+                return data[8], int.from_bytes(data[9:13], 'little')
             return data[7]
 
 
-def read_battery(device, timeout=2.0):
+def read_battery(device, timeout=2.0, *, identify=False):
     fd = os.open(device.path, os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC)
     try:
         number = os.fstat(fd).st_rdev
@@ -106,8 +110,16 @@ def read_battery(device, timeout=2.0):
             raise OSError('hidraw device changed since discovery')
         level = query(fd, 0x07, device.receiver, timeout)
         charging = query(fd, 0x0f, device.receiver, timeout)
+        name = None
+        if identify:
+            try:
+                name = MODELS.get(query(fd, 0x4a, device.receiver, timeout, model=True))
+            except (OSError, TimeoutError):
+                pass
     finally:
         os.close(fd)
     if level > 100:
         raise ValueError(f'invalid battery percentage: {level}')
+    if identify:
+        return level, charging == 1, name
     return level, charging == 1
