@@ -1,0 +1,49 @@
+name: Package and release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag (for example v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the selected tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+      - name: Validate version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache: false
+      - name: Install nFPM
+        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+      - name: Test
+        run: python3 -m unittest -v test_atk_battery
+      - name: Build packages
+        run: |
+          mkdir -p .package dist
+          sed 's|/usr/local/lib/atk-battery|/usr/lib/atk-battery|' atk-battery.service > .package/atk-battery.service
+          for format in deb rpm archlinux; do
+            nfpm package --packager "$format" --target dist/
+          done
+          (cd dist && sha256sum * > SHA256SUMS)
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          files: dist/*
+          fail_on_unmatched_files: true

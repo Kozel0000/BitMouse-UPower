@@ -1,5 +1,12 @@
 # ATK BitMouse Battery Monitor for Linux and UPower
 
+Download the Debian, RPM, or Arch Linux package from the releases page and install it with your distribution's package manager. Then enable the service:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now atk-battery.service
+```
+
 Check the logs and UPower:
 
 ```sh

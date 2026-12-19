@@ -1,0 +1,27 @@
+name: atk-battery
+arch: all
+platform: linux
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: BitMouse UPower contributors
+description: ATK BitMouse battery monitor for Linux and UPower
+homepage: https://github.com/Kozel0000/BitMouse-UPower
+contents:
+  - src: atk_battery.py
+    dst: /usr/lib/atk-battery/atk_battery.py
+  - src: bitmouse.py
+    dst: /usr/lib/atk-battery/bitmouse.py
+  - src: bitmouse_devices.py
+    dst: /usr/lib/atk-battery/bitmouse_devices.py
+  - src: uhid_battery.py
+    dst: /usr/lib/atk-battery/uhid_battery.py
+  - src: .package/atk-battery.service
+    dst: /usr/lib/systemd/system/atk-battery.service
+overrides:
+  deb:
+    depends: [python3, systemd, upower]
+  rpm:
+    depends: [python3, systemd, upower]
+  archlinux:
+    depends: [python, systemd, upower]
