@@ -61,6 +61,23 @@ class BitMouseTests(unittest.TestCase):
                     host.close()
                     device.close()
 
+    def test_model_query(self):
+        host, device = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        requests = []
+        def respond():
+            requests.append(device.recv(256))
+            device.send(bytes((8, 0x72, 8, 0, 1, 0x4a, 6, 0, 2, 4, 0, 0, 0)))
+        worker = threading.Thread(target=respond)
+        try:
+            worker.start()
+            self.assertEqual(bitmouse.query(host.fileno(), 0x4a, True, 1, model=True), (2, 4))
+            worker.join()
+            self.assertEqual(requests[0][1:8], bytes((sum(requests[0][2:]) & 255, 0x72, 8, 0, 1, 0x4a, 6)))
+            self.assertEqual(bitmouse.MODELS[(2, 4)], 'ATK A9 Plus NK')
+        finally:
+            host.close()
+            device.close()
+
     def test_reused_hidraw_is_not_queried(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
